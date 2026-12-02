@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Visitor History — HEIMDALL{% endblock %}
+{% block page_heading %}Visitor History &amp; Audit Trail{% endblock %}
+{% block page_subheading %}Module 7: Searchable visitor logs with approval, vehicle, check-in and check-out times{% endblock %}
+
+{% block content %}
+<div class="heimdall-card mb-4">
+  <div class="heimdall-card-body">
+    <form method="GET" action="{{ url_for('visitor_history') }}" class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label" for="q">Search</label>
+        <input type="text" class="form-control" id="q" name="q" value="{{ q }}" placeholder="Visitor, host, purpose, plate..." />
+      </div>
+      <div class="col-md-2">
+        <label class="form-label" for="status">Approval Status</label>
+        <select class="form-select" id="status" name="status">
+          <option value="">All</option>
+          {% for st in ['pending', 'approved', 'rejected', 'checked_in', 'checked_out', 'expired'] %}
+          <option value="{{ st }}" {% if status_filter == st %}selected{% endif %}>{{ st.replace('_', ' ').title() }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label" for="from_date">From Date</label>
+        <input type="date" class="form-control" id="from_date" name="from_date" value="{{ from_date }}" />
+      </div>
+      <div class="col-md-2">
+        <label class="form-label" for="to_date">To Date</label>
+        <input type="date" class="form-control" id="to_date" name="to_date" value="{{ to_date }}" />
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-heimdall flex-fill">Apply Filter</button>
+        <a href="{{ url_for('visitor_history') }}" class="btn btn-outline-heimdall">Reset</a>
+        {% if user_permissions.get('export_csv') %}
+        <a href="{{ url_for('export_reports_csv', from_date=from_date, to_date=to_date, status=status_filter) }}" class="btn btn-outline-success" title="Export CSV">
+          <i class="bi bi-filetype-csv"></i>
+        </a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="heimdall-card">
+  <div class="heimdall-card-header">
+    <h2 class="heimdall-card-title"><i class="bi bi-clock-history text-primary"></i> Visitor Records ({{ history|length }})</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-heimdall align-middle">
+      <thead>
+        <tr>
+          <th>Request ID</th>
+          <th>Visitor Name</th>
+          <th>Host Name</th>
+          <th>Purpose</th>
+          <th>Vehicle Number</th>
+          <th>Approval Status</th>
+          <th>Check-In Time</th>
+          <th>Check-Out Time</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in history %}
+        <tr>
+          <td class="code-mono small text-info">{{ row['request_code'] }}</td>
+          <td>
+            <div class="fw-semibold text-white">{{ row['visitor_name'] }}</div>
+            <div class="small text-secondary">{{ row['organization'] }}</div>
+          </td>
+          <td>{{ row['host_name'] }}</td>
+          <td>{{ row['purpose'] }}</td>
+          <td class="code-mono small">{{ row['vehicle_number'] or '—' }}</td>
+          <td><span class="status-badge status-{{ row['status'] }}">{{ row['status'].replace('_', ' ') }}</span></td>
+          <td class="small text-info">{{ row['check_in_time'] or '—' }}</td>
+          <td class="small text-success">{{ row['check_out_time'] or '—' }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="8" class="text-center text-secondary py-4">No visitor history records match the active filters.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

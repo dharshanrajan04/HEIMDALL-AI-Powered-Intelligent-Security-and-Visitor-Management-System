@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — HEIMDALL{% endblock %}
+{% block page_heading %}Security Operations Dashboard{% endblock %}
+{% block page_subheading %}Live metrics computed directly from SQLite database records{% endblock %}
+
+{% block content %}
+<!-- KPI Cards Row -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-4 col-xl">
+    <div class="stat-card">
+      <div class="stat-icon" style="background: rgba(37,99,235,0.16); color: #60a5fa;">
+        <i class="bi bi-people-fill"></i>
+      </div>
+      <div class="stat-label">Total Visitors</div>
+      <div class="stat-value">{{ stats['total_visitors'] or 0 }}</div>
+      <div class="stat-sub">{{ stats['total_requests'] or 0 }} total requests</div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-4 col-xl">
+    <div class="stat-card">
+      <div class="stat-icon" style="background: rgba(6,182,212,0.16); color: #22d3ee;">
+        <i class="bi bi-person-check-fill"></i>
+      </div>
+      <div class="stat-label">Inside Now</div>
+      <div class="stat-value text-info">{{ stats['currently_inside'] or 0 }}</div>
+      <div class="stat-sub">Checked-in visitors</div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-4 col-xl">
+    <div class="stat-card">
+      <div class="stat-icon" style="background: rgba(245,158,11,0.16); color: #fbbf24;">
+        <i class="bi bi-hourglass-split"></i>
+      </div>
+      <div class="stat-label">Pending</div>
+      <div class="stat-value text-warning">{{ stats['pending_approvals'] or 0 }}</div>
+      <div class="stat-sub">Awaiting host review</div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-4 col-xl">
+    <div class="stat-card">
+      <div class="stat-icon" style="background: rgba(16,185,129,0.16); color: #34d399;">
+        <i class="bi bi-check-circle-fill"></i>
+      </div>
+      <div class="stat-label">Approved</div>
+      <div class="stat-value text-success">{{ stats['approved_visitors'] or 0 }}</div>
+      <div class="stat-sub">Cleared for entry</div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-4 col-xl">
+    <div class="stat-card">
+      <div class="stat-icon" style="background: rgba(239,68,68,0.16); color: #f87171;">
+        <i class="bi bi-x-circle-fill"></i>
+      </div>
+      <div class="stat-label">Rejected</div>
+      <div class="stat-value text-danger">{{ stats['rejected_requests'] or 0 }}</div>
+      <div class="stat-sub">Declined requests</div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-4 col-xl">
+    <div class="stat-card">
+      <div class="stat-icon" style="background: rgba(99,102,241,0.16); color: #a5b4fc;">
+        <i class="bi bi-calendar-event-fill"></i>
+      </div>
+      <div class="stat-label">Today</div>
+      <div class="stat-value">{{ stats['todays_visitors'] or 0 }}</div>
+      <div class="stat-sub">Scheduled today</div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-4 col-xl">
+    <div class="stat-card">
+      <div class="stat-icon" style="background: rgba(59,130,246,0.16); color: #93c5fd;">
+        <i class="bi bi-car-front-fill"></i>
+      </div>
+      <div class="stat-label">Vehicles</div>
+      <div class="stat-value">{{ total_vehicles }}</div>
+      <div class="stat-sub">ANPR records logged</div>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Actions Bar -->
+<div class="heimdall-card mb-4">
+  <div class="heimdall-card-body py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div class="small text-secondary">
+      <i class="bi bi-lightning-charge text-primary me-1"></i>
+      <strong>Quick Operations:</strong> Jump directly to your role's primary workflows.
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      {% if user_permissions.get('register_visitor') %}
+      <a href="{{ url_for('visitor_registration') }}" class="btn btn-heimdall btn-sm">
+        <i class="bi bi-person-plus me-1"></i>Register Visitor
+      </a>
+      {% endif %}
+      {% if user_permissions.get('approve_visitor') %}
+      <a href="{{ url_for('host_approval') }}" class="btn btn-outline-heimdall btn-sm">
+        <i class="bi bi-check2-square me-1"></i>Pending Approvals
+      </a>
+      {% endif %}
+      {% if user_permissions.get('scan_qr') %}
+      <a href="{{ url_for('qr_scanner') }}" class="btn btn-outline-heimdall btn-sm">
+        <i class="bi bi-upc-scan me-1"></i>Scan QR Pass
+      </a>
+      {% endif %}
+      {% if user_permissions.get('run_anpr') %}
+      <a href="{{ url_for('anpr_page') }}" class="btn btn-outline-heimdall btn-sm">
+        <i class="bi bi-car-front me-1"></i>ANPR Check
+      </a>
+      {% endif %}
+      {% if user_permissions.get('export_csv') %}
+      <a href="{{ url_for('export_reports_csv') }}" class="btn btn-outline-heimdall btn-sm">
+        <i class="bi bi-download me-1"></i>Export CSV
+      </a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="heimdall-card h-100">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-graph-up text-primary"></i> Daily Visitor Traffic</h2>
+      </div>
+      <div class="heimdall-card-body">
+        <canvas id="dashDailyChart" height="190"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-3">
+    <div class="heimdall-card h-100">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-pie-chart text-info"></i> Visit Purposes</h2>
+      </div>
+      <div class="heimdall-card-body">
+        <canvas id="dashPurposeChart" height="190"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-3">
+    <div class="heimdall-card h-100">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-clock text-warning"></i> Peak Hours</h2>
+      </div>
+      <div class="heimdall-card-body">
+        <canvas id="dashPeakChart" height="190"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Recent Requests + Notifications -->
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="heimdall-card h-100">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-list-ul text-primary"></i> Recent Visitor Requests</h2>
+        {% if user_permissions.get('manage_visitors') %}
+        <a href="{{ url_for('visitor_management') }}" class="btn btn-outline-heimdall btn-sm">View All</a>
+        {% endif %}
+      </div>
+      <div class="table-responsive">
+        <table class="table table-heimdall align-middle">
+          <thead>
+            <tr>
+              <th>Request ID</th>
+              <th>Visitor</th>
+              <th>Host</th>
+              <th>Schedule</th>
+              <th>Status</th>
+              <th>Pass</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in recent_requests %}
+            <tr>
+              <td class="code-mono small text-info">{{ r['request_code'] }}</td>
+              <td>
+                <div class="fw-semibold text-white">{{ r['visitor_name'] }}</div>
+                <div class="small text-secondary">{{ r['organization'] }}</div>
+              </td>
+              <td>{{ r['host_name'] }}</td>
+              <td class="small">{{ r['expected_date'] }}<br><span class="text-secondary">{{ r['expected_time'] }}</span></td>
+              <td><span class="status-badge status-{{ r['status'] }}">{{ r['status'].replace('_', ' ') }}</span></td>
+              <td>
+                {% if r['qr_token'] and user_permissions.get('generate_pass') %}
+                  <a href="{{ url_for('view_visitor_pass', request_code=r['request_code']) }}" class="btn btn-outline-heimdall btn-sm">
+                    <i class="bi bi-qr-code"></i>
+                  </a>
+                {% else %}
+                  <span class="text-muted small">—</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="6" class="text-center text-secondary py-4">
+                No visitor requests recorded yet. Use <strong>Register Visitor</strong> to create the first entry.
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="heimdall-card h-100">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-bell text-warning"></i> Notification Feed</h2>
+        <a href="{{ url_for('profile') }}" class="btn btn-outline-heimdall btn-sm">Inbox</a>
+      </div>
+      <div class="heimdall-card-body">
+        {% for n in recent_notifications %}
+        <div class="p-2 mb-2 rounded-3" style="background: #080f1e; border: 1px solid #1c2b4a;">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="small fw-semibold text-white">{{ n['subject'] }}</span>
+            <span class="status-badge status-{{ n['delivery_status'] }}" style="font-size: 0.62rem;">
+              {{ n['delivery_status'].replace('_', ' ') }}
+            </span>
+          </div>
+          <div class="small text-secondary text-truncate">{{ n['message'] }}</div>
+          <div class="text-muted mt-1" style="font-size: 0.7rem;">{{ n['created_at'] }}</div>
+        </div>
+        {% else %}
+        <div class="text-center text-secondary py-4 small">
+          No notifications yet. Events such as visitor requests, approvals, and arrivals appear here.
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  fetch("{{ url_for('api_analytics') }}")
+    .then(r => r.json())
+    .then(data => {
+      Chart.defaults.color = "#94a3b8";
+      Chart.defaults.borderColor = "rgba(28, 43, 74, 0.7)";
+
+      const dailyLabels = data.daily.length ? data.daily.map(d => d.label) : ["No Data"];
+      const dailyCounts = data.daily.length ? data.daily.map(d => d.count) : [0];
+      new Chart(document.getElementById("dashDailyChart"), {
+        type: "line",
+        data: {
+          labels: dailyLabels,
+          datasets: [{
+            label: "Visitors",
+            data: dailyCounts,
+            borderColor: "#3b82f6",
+            backgroundColor: "rgba(59, 130, 246, 0.18)",
+            fill: true,
+            tension: 0.35
+          }]
+        },
+        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+      });
+
+      const purposeLabels = data.purposes.length ? data.purposes.map(p => p.label) : ["No Data"];
+      const purposeCounts = data.purposes.length ? data.purposes.map(p => p.count) : [1];
+      new Chart(document.getElementById("dashPurposeChart"), {
+        type: "doughnut",
+        data: {
+          labels: purposeLabels,
+          datasets: [{
+            data: purposeCounts,
+            backgroundColor: ["#3b82f6", "#10b981", "#f59e0b", "#6366f1", "#06b6d4", "#ef4444"]
+          }]
+        },
+        options: { plugins: { legend: { position: "bottom", labels: { boxWidth: 10 } } } }
+      });
+
+      const peakLabels = data.peak_hours.length ? data.peak_hours.map(p => p.label) : ["No Data"];
+      const peakCounts = data.peak_hours.length ? data.peak_hours.map(p => p.count) : [0];
+      new Chart(document.getElementById("dashPeakChart"), {
+        type: "bar",
+        data: {
+          labels: peakLabels,
+          datasets: [{
+            label: "Entries",
+            data: peakCounts,
+            backgroundColor: "#f59e0b",
+            borderRadius: 6
+          }]
+        },
+        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+      });
+    });
+});
+</script>
+{% endblock %}

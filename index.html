@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}HEIMDALL — AI-Powered Intelligent Security & Visitor Management{% endblock %}
+
+{% block layout %}
+<div style="min-height: 100vh; background: radial-gradient(circle at 15% 10%, rgba(37,99,235,0.16), transparent 40%), radial-gradient(circle at 85% 20%, rgba(99,102,241,0.12), transparent 40%), #060b16;">
+  <!-- Top Landing Bar -->
+  <nav class="navbar navbar-expand-lg border-bottom" style="border-color: #1c2b4a !important; background: rgba(9, 16, 32, 0.85); backdrop-filter: blur(12px);">
+    <div class="container py-1">
+      <a class="navbar-brand d-flex align-items-center gap-2 text-white fw-bold" href="{{ url_for('index') }}">
+        <span class="brand-shield" style="width: 34px; height: 34px; font-size: 1rem;">
+          <i class="bi bi-shield-lock-fill"></i>
+        </span>
+        <span class="brand-title">HEIMDALL</span>
+      </a>
+      <div class="ms-auto d-flex align-items-center gap-2">
+        {% if current_user %}
+          <span class="role-pill role-{{ current_user['role'] }} d-none d-sm-inline-block">{{ role_labels.get(current_user['role']) }}</span>
+          <a href="{{ url_for('dashboard') }}" class="btn btn-heimdall btn-sm">
+            <i class="bi bi-speedometer2 me-1"></i>Open Dashboard
+          </a>
+        {% else %}
+          <a href="{{ url_for('login') }}" class="btn btn-heimdall btn-sm px-3">
+            <i class="bi bi-box-arrow-in-right me-1"></i>Sign In
+          </a>
+        {% endif %}
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero Section -->
+  <section class="container py-5">
+    <div class="row align-items-center g-4 py-3">
+      <div class="col-lg-7">
+        <span class="badge rounded-pill px-3 py-2 mb-3" style="background: rgba(37,99,235,0.18); border: 1px solid rgba(59,130,246,0.4); color: #93c5fd;">
+          <i class="bi bi-cpu me-1"></i> AI-Powered Perimeter &amp; Gate Governance
+        </span>
+        <h1 class="display-5 fw-bold text-white mb-3" style="letter-spacing: -0.02em;">
+          HEIMDALL Intelligent Security &amp; Visitor Management
+        </h1>
+        <p class="lead text-secondary mb-4">
+          Unified visitor pre-registration, host approval workflows, cryptographic QR gate passes,
+          OpenCV + EasyOCR Automatic Number Plate Recognition (ANPR), role-based access control,
+          and live operational analytics.
+        </p>
+        <div class="d-flex flex-wrap gap-3">
+          {% if current_user %}
+            <a href="{{ url_for('dashboard') }}" class="btn btn-heimdall btn-lg px-4">
+              <i class="bi bi-grid-1x2 me-2"></i>Go to Control Center
+            </a>
+            {% if user_permissions.get('register_visitor') %}
+            <a href="{{ url_for('visitor_registration') }}" class="btn btn-outline-heimdall btn-lg px-4">
+              <i class="bi bi-person-plus me-2"></i>Register Visitor
+            </a>
+            {% endif %}
+          {% else %}
+            <a href="{{ url_for('login') }}" class="btn btn-heimdall btn-lg px-4">
+              <i class="bi bi-shield-check me-2"></i>Access Security Portal
+            </a>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="col-lg-5">
+        <div class="heimdall-card p-4">
+          <div class="d-flex align-items-center justify-content-between mb-3">
+            <span class="heimdall-card-title"><i class="bi bi-activity text-primary"></i> Live Telemetry</span>
+            <span class="status-badge status-approved"><i class="bi bi-circle-fill" style="font-size: 0.45rem;"></i> Operational</span>
+          </div>
+          <div class="row g-3">
+            <div class="col-4">
+              <div class="p-3 rounded-3 text-center" style="background: #080f1e; border: 1px solid #1c2b4a;">
+                <div class="fs-3 fw-bold text-white">{{ summary['total_requests'] or 0 }}</div>
+                <div class="small text-secondary">Requests</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="p-3 rounded-3 text-center" style="background: #080f1e; border: 1px solid #1c2b4a;">
+                <div class="fs-3 fw-bold text-info">{{ summary['active_inside'] or 0 }}</div>
+                <div class="small text-secondary">Inside</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="p-3 rounded-3 text-center" style="background: #080f1e; border: 1px solid #1c2b4a;">
+                <div class="fs-3 fw-bold text-success">{{ summary['approved_count'] or 0 }}</div>
+                <div class="small text-secondary">Approved</div>
+              </div>
+            </div>
+          </div>
+          <hr style="border-color: #1c2b4a;" />
+          <div class="small text-secondary">
+            <div class="d-flex justify-content-between mb-1">
+              <span>Database Engine</span><span class="text-white fw-semibold">SQLite (7 Tables)</span>
+            </div>
+            <div class="d-flex justify-content-between mb-1">
+              <span>ANPR Engine</span><span class="text-white fw-semibold">OpenCV + EasyOCR</span>
+            </div>
+            <div class="d-flex justify-content-between">
+              <span>QR Pass Security</span><span class="text-white fw-semibold">Opaque Cryptographic Tokens</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Seven Core Modules Grid -->
+    <div class="mt-5">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h2 class="h5 fw-bold text-white mb-0">Seven Integrated Security Modules</h2>
+        <span class="small text-secondary">Role-Based Access Control Enabled</span>
+      </div>
+      <div class="row g-3">
+        {% set modules = [
+          ('bi-person-plus', '1. Visitor Registration', 'Collect visitor profile, host assignment, vehicle number, photo, and pre-registration with instant validation.'),
+          ('bi-bell-fill', '2. Host Approval & Alerts', 'Real-time host approval queue with SMTP email dispatch and persistent in-app notification fallback.'),
+          ('bi-qr-code-scan', '3. QR Pass & Gate Scanner', 'Tokenized QR passes preventing PII leaks, duplicate check-in blocking, and seamless check-out logging.'),
+          ('bi-car-front-fill', '4. ANPR Vehicle Recognition', 'OpenCV contour & morphological plate detection paired with EasyOCR matching against visitor vehicles.'),
+          ('bi-shield-lock', '5. Role-Based Access Control', 'Dedicated workflows and granular permissions for Administrator, Receptionist, Host, and Security roles.'),
+          ('bi-database-check', '6. Centralized SQLite DB', 'Seven relational tables with foreign keys, parameterized queries, and automatic schema initialization.'),
+          ('bi-graph-up-arrow', '7. Analytics & CSV Reports', 'Live Chart.js metrics for daily, weekly, monthly traffic, purposes, peak hours, and CSV export.')
+        ] %}
+        {% for icon, title, desc in modules %}
+        <div class="col-md-6 col-lg-4">
+          <div class="stat-card">
+            <div class="d-flex align-items-center gap-2 mb-2">
+              <div class="brand-shield" style="width: 34px; height: 34px; font-size: 0.95rem;">
+                <i class="bi {{ icon }}"></i>
+              </div>
+              <h3 class="h6 fw-bold text-white mb-0">{{ title }}</h3>
+            </div>
+            <p class="small text-secondary mb-0">{{ desc }}</p>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

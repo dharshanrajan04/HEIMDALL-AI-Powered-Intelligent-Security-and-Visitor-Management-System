@@ -1,0 +1,324 @@
+{% extends "base.html" %}
+{% block title %}QR Scanner — HEIMDALL{% endblock %}
+{% block page_heading %}Gate QR Scanner &amp; Verification{% endblock %}
+{% block page_subheading %}Module 3: Scan QR codes via webcam or image, verify validity, check-in and check-out{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <!-- Left: Camera & Token Scanner -->
+  <div class="col-lg-6">
+    <div class="heimdall-card mb-4">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-camera-video text-primary"></i> Live HTML5 QR Camera Scanner</h2>
+        <div class="d-flex gap-2">
+          <button type="button" id="startCameraBtn" class="btn btn-heimdall btn-sm">
+            <i class="bi bi-play-fill me-1"></i>Start Camera
+          </button>
+          <button type="button" id="stopCameraBtn" class="btn btn-outline-heimdall btn-sm d-none">
+            <i class="bi bi-stop-fill me-1"></i>Stop
+          </button>
+        </div>
+      </div>
+      <div class="heimdall-card-body">
+        <div id="qrReader" class="rounded-3 overflow-hidden mb-3" style="background: #080f1e; border: 1px dashed #2d4373; min-height: 240px;">
+          <div class="text-center text-secondary py-5 small" id="cameraPlaceholder">
+            <i class="bi bi-upc-scan fs-1 d-block mb-2 text-primary"></i>
+            Click <strong>Start Camera</strong> to scan a visitor QR pass using your webcam, or upload a QR pass PNG below.
+          </div>
+        </div>
+
+        <!-- Upload QR Image File -->
+        <div class="mb-3">
+          <label class="form-label" for="qrImageUpload">Scan from QR Pass Image (PNG / JPG)</label>
+          <div class="input-group">
+            <input type="file" class="form-control" id="qrImageUpload" accept=".png,.jpg,.jpeg" />
+            <button type="button" class="btn btn-outline-heimdall" id="scanImageBtn">
+              <i class="bi bi-image me-1"></i>Decode Image
+            </button>
+          </div>
+        </div>
+
+        <!-- Manual Token / Request Code Verification -->
+        <div>
+          <label class="form-label" for="manualTokenInput">Manual QR Token or Request ID Verification</label>
+          <div class="input-group">
+            <input type="text" class="form-control code-mono" id="manualTokenInput" placeholder="Paste HMD-... token or Request ID" />
+            <button type="button" class="btn btn-heimdall" id="verifyManualBtn">
+              <i class="bi bi-search me-1"></i>Verify Pass
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: Verification Result & Check-In/Check-Out Controls -->
+  <div class="col-lg-6">
+    <div class="heimdall-card mb-4">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-shield-check text-info"></i> Verification Result</h2>
+        <span id="scanStateBadge" class="status-badge status-expired">Awaiting Scan</span>
+      </div>
+      <div class="heimdall-card-body">
+        <div id="scanFeedbackAlert" class="alert alert-info small mb-3">
+          Scan a visitor QR pass or enter a pass token to inspect eligibility for Check-In or Check-Out.
+        </div>
+
+        <div id="passDetailsPanel" class="d-none">
+          <div class="d-flex align-items-center gap-3 mb-3">
+            <img id="resPhoto" src="" alt="Visitor" class="avatar-thumb d-none" style="width: 56px; height: 56px;" />
+            <div id="resPhotoFallback" class="avatar-placeholder" style="width: 56px; height: 56px;">V</div>
+            <div>
+              <h3 class="h5 fw-bold text-white mb-0" id="resVisitorName">—</h3>
+              <div class="small text-secondary" id="resOrg">—</div>
+              <div class="code-mono small text-info" id="resRequestCode">—</div>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-3 mb-3 small" style="background: #080f1e; border: 1px solid #1c2b4a;">
+            <div class="row g-2">
+              <div class="col-6"><span class="text-secondary">Host:</span> <strong class="text-white" id="resHost">—</strong></div>
+              <div class="col-6"><span class="text-secondary">Purpose:</span> <strong class="text-white" id="resPurpose">—</strong></div>
+              <div class="col-6"><span class="text-secondary">Scheduled:</span> <strong class="text-white" id="resSchedule">—</strong></div>
+              <div class="col-6"><span class="text-secondary">Vehicle:</span> <strong class="text-white code-mono" id="resVehicle">—</strong></div>
+              <div class="col-6"><span class="text-secondary">Check-In:</span> <strong class="text-info" id="resCheckIn">—</strong></div>
+              <div class="col-6"><span class="text-secondary">Check-Out:</span> <strong class="text-success" id="resCheckOut">—</strong></div>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label" for="gateNotesInput">Gate Security Notes (Optional)</label>
+            <input type="text" class="form-control form-control-sm" id="gateNotesInput" placeholder="e.g. ID verified at Main Gate" />
+          </div>
+
+          <div class="d-flex gap-2">
+            <button type="button" id="btnCheckIn" class="btn btn-success flex-fill d-none">
+              <i class="bi bi-box-arrow-in-right me-1"></i>Record Check-In
+            </button>
+            <button type="button" id="btnCheckOut" class="btn btn-info text-dark fw-semibold flex-fill d-none">
+              <i class="bi bi-box-arrow-right me-1"></i>Record Check-Out
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Recent Gate Entry/Exit Logs -->
+<div class="heimdall-card">
+  <div class="heimdall-card-header">
+    <h2 class="heimdall-card-title"><i class="bi bi-clock-history text-primary"></i> Recent Gate Entry &amp; Exit Logs</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-heimdall align-middle">
+      <thead>
+        <tr>
+          <th>Request ID</th>
+          <th>Visitor</th>
+          <th>Host</th>
+          <th>Vehicle</th>
+          <th>Check-In Time</th>
+          <th>Check-Out Time</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in recent_logs %}
+        <tr>
+          <td class="code-mono small text-info">{{ log['request_code'] }}</td>
+          <td>
+            <div class="fw-semibold text-white">{{ log['visitor_name'] }}</div>
+            <div class="small text-secondary">{{ log['organization'] }}</div>
+          </td>
+          <td>{{ log['host_name'] }}</td>
+          <td class="code-mono small">{{ log['vehicle_number'] or '—' }}</td>
+          <td class="small text-info">{{ log['check_in_time'] or '—' }}</td>
+          <td class="small text-success">{{ log['check_out_time'] or 'Inside' }}</td>
+          <td class="small text-secondary">{{ log['gate_notes'] or '—' }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="7" class="text-center text-secondary py-4">No gate check-ins or check-outs recorded yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+(function () {
+  let html5QrCode = null;
+  let currentQrToken = "";
+
+  const badge = document.getElementById("scanStateBadge");
+  const alertBox = document.getElementById("scanFeedbackAlert");
+  const detailsPanel = document.getElementById("passDetailsPanel");
+  const btnCheckIn = document.getElementById("btnCheckIn");
+  const btnCheckOut = document.getElementById("btnCheckOut");
+
+  function setAlert(type, text) {
+    alertBox.className = "alert alert-" + type + " small mb-3";
+    alertBox.textContent = text;
+  }
+
+  function renderInspectionResult(data) {
+    if (!data.pass) {
+      detailsPanel.classList.add("d-none");
+      badge.className = "status-badge status-rejected";
+      badge.textContent = (data.state || "invalid").toUpperCase();
+      setAlert("danger", data.message || "Invalid pass.");
+      currentQrToken = "";
+      return;
+    }
+
+    const p = data.pass;
+    currentQrToken = p.qr_token;
+    detailsPanel.classList.remove("d-none");
+    document.getElementById("resVisitorName").textContent = p.visitor_name;
+    document.getElementById("resOrg").textContent = p.organization + " • " + p.mobile_number;
+    document.getElementById("resRequestCode").textContent = p.request_code;
+    document.getElementById("resHost").textContent = p.host_name;
+    document.getElementById("resPurpose").textContent = p.purpose;
+    document.getElementById("resSchedule").textContent = p.expected_date + " " + p.expected_time;
+    document.getElementById("resVehicle").textContent = p.vehicle_number || "None";
+    document.getElementById("resCheckIn").textContent = p.check_in_time || "Not checked in";
+    document.getElementById("resCheckOut").textContent = p.check_out_time || "—";
+
+    const photoEl = document.getElementById("resPhoto");
+    const fallbackEl = document.getElementById("resPhotoFallback");
+    if (p.photo_url) {
+      photoEl.src = p.photo_url;
+      photoEl.classList.remove("d-none");
+      fallbackEl.classList.add("d-none");
+    } else {
+      photoEl.classList.add("d-none");
+      fallbackEl.classList.remove("d-none");
+      fallbackEl.textContent = (p.visitor_name || "V").charAt(0).toUpperCase();
+    }
+
+    btnCheckIn.classList.add("d-none");
+    btnCheckOut.classList.add("d-none");
+
+    if (data.state === "ready_checkin") {
+      badge.className = "status-badge status-approved";
+      badge.textContent = "VALID FOR CHECK-IN";
+      setAlert("success", data.message);
+      btnCheckIn.classList.remove("d-none");
+    } else if (data.state === "checked_in") {
+      badge.className = "status-badge status-checked_in";
+      badge.textContent = "CHECKED IN — READY FOR EXIT";
+      setAlert("info", data.message);
+      btnCheckOut.classList.remove("d-none");
+    } else {
+      badge.className = "status-badge status-" + (data.state || "expired");
+      badge.textContent = (data.state || "invalid").replace("_", " ").toUpperCase();
+      setAlert("warning", data.message);
+    }
+  }
+
+  async function inspectToken(token) {
+    if (!token) return;
+    setAlert("info", "Verifying pass token...");
+    const resp = await fetch("{{ url_for('api_qr_inspect') }}", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": window.getHeimdallCsrfToken()
+      },
+      body: JSON.stringify({ token: token.trim() })
+    });
+    const data = await resp.json();
+    renderInspectionResult(data);
+  }
+
+  async function performGateAction(action) {
+    if (!currentQrToken) return;
+    const notes = document.getElementById("gateNotesInput").value || "";
+    const resp = await fetch("{{ url_for('api_qr_action') }}", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": window.getHeimdallCsrfToken()
+      },
+      body: JSON.stringify({ qr_token: currentQrToken, action: action, gate_notes: notes })
+    });
+    const data = await resp.json();
+    if (data.success) {
+      setAlert("success", data.message);
+      setTimeout(() => window.location.reload(), 1000);
+    } else {
+      setAlert("danger", data.message || "Gate action failed.");
+    }
+  }
+
+  document.getElementById("verifyManualBtn").addEventListener("click", function () {
+    inspectToken(document.getElementById("manualTokenInput").value);
+  });
+
+  document.getElementById("scanImageBtn").addEventListener("click", async function () {
+    const fileInput = document.getElementById("qrImageUpload");
+    if (!fileInput.files || !fileInput.files.length) {
+      setAlert("warning", "Select a QR code image file first.");
+      return;
+    }
+    const formData = new FormData();
+    formData.append("qr_image", fileInput.files[0]);
+    formData.append("csrf_token", window.getHeimdallCsrfToken());
+
+    setAlert("info", "Decoding QR image...");
+    const resp = await fetch("{{ url_for('api_qr_inspect') }}", {
+      method: "POST",
+      headers: { "X-CSRFToken": window.getHeimdallCsrfToken() },
+      body: formData
+    });
+    const data = await resp.json();
+    renderInspectionResult(data);
+  });
+
+  btnCheckIn.addEventListener("click", () => performGateAction("checkin"));
+  btnCheckOut.addEventListener("click", () => performGateAction("checkout"));
+
+  const startBtn = document.getElementById("startCameraBtn");
+  const stopBtn = document.getElementById("stopCameraBtn");
+  const placeholder = document.getElementById("cameraPlaceholder");
+
+  startBtn.addEventListener("click", function () {
+    if (typeof Html5Qrcode === "undefined") {
+      setAlert("warning", "HTML5 QR scanner library could not be loaded. Use Image Upload or Manual Token.");
+      return;
+    }
+    placeholder.classList.add("d-none");
+    html5QrCode = new Html5Qrcode("qrReader");
+    html5QrCode.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 220, height: 220 } },
+      (decodedText) => {
+        document.getElementById("manualTokenInput").value = decodedText;
+        inspectToken(decodedText);
+      }
+    ).then(() => {
+      startBtn.classList.add("d-none");
+      stopBtn.classList.remove("d-none");
+    }).catch((err) => {
+      placeholder.classList.remove("d-none");
+      setAlert("warning", "Camera unavailable (" + err + "). Use QR Image Upload or Manual Token.");
+    });
+  });
+
+  stopBtn.addEventListener("click", function () {
+    if (html5QrCode) {
+      html5QrCode.stop().then(() => {
+        stopBtn.classList.add("d-none");
+        startBtn.classList.remove("d-none");
+        placeholder.classList.remove("d-none");
+      });
+    }
+  });
+})();
+</script>
+{% endblock %}

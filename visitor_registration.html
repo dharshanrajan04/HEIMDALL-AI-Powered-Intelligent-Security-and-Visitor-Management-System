@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}Visitor Registration — HEIMDALL{% endblock %}
+{% block page_heading %}Visitor Registration &amp; Pre-Registration{% endblock %}
+{% block page_subheading %}Module 1: Register walk-in or scheduled visitors and notify the host{% endblock %}
+
+{% block content %}
+{% if created_request %}
+<div class="heimdall-card mb-4 border-success">
+  <div class="heimdall-card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+    <div>
+      <div class="text-success fw-bold mb-1">
+        <i class="bi bi-check-circle-fill me-2"></i>Visitor Request Registered Successfully
+      </div>
+      <div class="text-white">
+        Request ID: <span class="code-mono fw-bold text-info">{{ created_request.request_code }}</span>
+        &bull; Visitor: <strong>{{ created_request.visitor_name }}</strong>
+        &bull; Host: <strong>{{ created_request.host_name }}</strong>
+        &bull; Visit: {{ created_request.expected_date }} at {{ created_request.expected_time }}
+      </div>
+    </div>
+    <div class="d-flex gap-2">
+      {% if user_permissions.get('manage_visitors') %}
+      <a href="{{ url_for('visitor_management') }}" class="btn btn-outline-heimdall btn-sm">View Requests</a>
+      {% endif %}
+      {% if user_permissions.get('approve_visitor') %}
+      <a href="{{ url_for('host_approval') }}" class="btn btn-heimdall btn-sm">Go to Approvals</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="heimdall-card">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-person-plus text-primary"></i> Visitor Details Form</h2>
+        <span class="small text-secondary">Fields marked * are required</span>
+      </div>
+      <div class="heimdall-card-body">
+        <form method="POST" action="{{ url_for('visitor_registration') }}" enctype="multipart/form-data" data-loading-form>
+          {{ csrf_input() }}
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="full_name">Visitor Full Name *</label>
+              <input type="text" class="form-control" id="full_name" name="full_name"
+                     value="{{ form_data.get('full_name', '') }}" placeholder="e.g. Rohan Mehta" required />
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label" for="mobile_number">Mobile Number *</label>
+              <input type="tel" class="form-control" id="mobile_number" name="mobile_number"
+                     value="{{ form_data.get('mobile_number', '') }}" placeholder="e.g. +91 9876543210" required />
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label" for="email">Email Address *</label>
+              <input type="email" class="form-control" id="email" name="email"
+                     value="{{ form_data.get('email', '') }}" placeholder="visitor@company.com" required />
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label" for="organization">Organization Name *</label>
+              <input type="text" class="form-control" id="organization" name="organization"
+                     value="{{ form_data.get('organization', '') }}" placeholder="e.g. Acme Tech Pvt Ltd" required />
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label" for="purpose">Purpose of Visit *</label>
+              <input type="text" class="form-control" id="purpose" name="purpose" list="purposeSuggestions"
+                     value="{{ form_data.get('purpose', '') }}" placeholder="e.g. Business Meeting, Delivery, Interview" required />
+              <datalist id="purposeSuggestions">
+                <option value="Business Meeting">
+                <option value="Technical Interview">
+                <option value="Vendor / Maintenance">
+                <option value="Official Inspection">
+                <option value="Client Consultation">
+                <option value="Courier / Delivery">
+              </datalist>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label" for="host_id">Employee / Host Name *</label>
+              <select class="form-select" id="host_id" name="host_id" required>
+                <option value="">-- Select Host / Employee --</option>
+                {% for h in hosts %}
+                <option value="{{ h['id'] }}"
+                  {% if form_data.get('host_id') == (h['id']|string) or (not form_data.get('host_id') and current_user['id'] == h['id'] and current_user['role'] == 'host') %}selected{% endif %}>
+                  {{ h['full_name'] }}{% if h['department'] %} ({{ h['department'] }}){% endif %} — {{ role_labels.get(h['role'], h['role']) }}
+                </option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label" for="expected_date">Expected Visit Date *</label>
+              <input type="date" class="form-control" id="expected_date" name="expected_date"
+                     value="{{ form_data.get('expected_date', today_str) }}" required />
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label" for="expected_time">Expected Visit Time *</label>
+              <input type="time" class="form-control" id="expected_time" name="expected_time"
+                     value="{{ form_data.get('expected_time', default_time) }}" required />
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label" for="vehicle_number">Vehicle Number (Optional)</label>
+              <input type="text" class="form-control text-uppercase code-mono" id="vehicle_number" name="vehicle_number"
+                     value="{{ form_data.get('vehicle_number', '') }}" placeholder="e.g. MH12AB1234" />
+            </div>
+
+            <div class="col-md-8">
+              <label class="form-label" for="visitor_photo">Visitor Photograph (Optional, JPG/PNG, max 5MB)</label>
+              <input type="file" class="form-control" id="visitor_photo" name="visitor_photo" accept=".jpg,.jpeg,.png" />
+            </div>
+
+            <div class="col-md-4 d-flex align-items-end">
+              <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" id="is_pre_registered" name="is_pre_registered" value="1"
+                       {% if form_data.get('is_pre_registered') == '1' %}checked{% endif %} />
+                <label class="form-check-label text-white" for="is_pre_registered">Pre-Registered Visit</label>
+              </div>
+            </div>
+          </div>
+
+          <hr style="border-color: #1c2b4a;" class="my-4" />
+
+          <div class="d-flex justify-content-end gap-2">
+            <button type="reset" class="btn btn-outline-heimdall">Clear</button>
+            <button type="submit" class="btn btn-heimdall px-4">
+              <span class="spinner-border spinner-border-sm me-2 loading-spinner-inline" role="status"></span>
+              <i class="bi bi-send-check me-1"></i>Submit Visitor Registration
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="heimdall-card mb-3">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-camera text-info"></i> Photo Preview</h2>
+      </div>
+      <div class="heimdall-card-body text-center">
+        <img id="photoPreviewImg" src="#" alt="Visitor Photo Preview" class="img-fluid rounded-3 d-none mb-2" style="max-height: 210px;" />
+        <div id="photoPlaceholder" class="py-4 text-secondary small">
+          <i class="bi bi-person-bounding-box fs-1 d-block mb-2 text-muted"></i>
+          Optional visitor photograph preview will appear here.
+        </div>
+      </div>
+    </div>
+
+    <div class="heimdall-card">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-diagram-3 text-primary"></i> Workflow Steps</h2>
+      </div>
+      <div class="heimdall-card-body small text-secondary">
+        <ol class="ps-3 mb-0">
+          <li class="mb-2">Registration generates a unique <strong class="text-white">Request ID</strong> and notifies the selected host.</li>
+          <li class="mb-2">Host reviews &amp; approves/rejects in the <strong class="text-white">Host Approval</strong> portal.</li>
+          <li class="mb-2">Approval automatically generates a <strong class="text-white">secure QR Visitor Pass</strong>.</li>
+          <li>Security scans the QR pass at the gate and verifies vehicle plates via <strong class="text-white">ANPR</strong>.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById("visitor_photo")?.addEventListener("change", function (e) {
+  const file = e.target.files[0];
+  const img = document.getElementById("photoPreviewImg");
+  const placeholder = document.getElementById("photoPlaceholder");
+  if (file) {
+    img.src = URL.createObjectURL(file);
+    img.classList.remove("d-none");
+    placeholder.classList.add("d-none");
+  } else {
+    img.classList.add("d-none");
+    placeholder.classList.remove("d-none");
+  }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}ANPR Vehicle Recognition — HEIMDALL{% endblock %}
+{% block page_heading %}ANPR Vehicle Number Plate Recognition{% endblock %}
+{% block page_subheading %}Module 4: OpenCV plate region detection + EasyOCR recognition &amp; verification{% endblock %}
+
+{% block content %}
+<div class="row g-4 mb-4">
+  <!-- Upload Vehicle Image Form -->
+  <div class="col-lg-5">
+    <div class="heimdall-card h-100">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-car-front-fill text-primary"></i> Upload Vehicle Image</h2>
+      </div>
+      <div class="heimdall-card-body">
+        <form method="POST" action="{{ url_for('anpr_page') }}" enctype="multipart/form-data" data-loading-form>
+          {{ csrf_input() }}
+
+          <div class="mb-3">
+            <label class="form-label" for="request_id">Link to Visitor Request (Optional)</label>
+            <select class="form-select" id="request_id" name="request_id">
+              <option value="">-- Auto-match against registered vehicles --</option>
+              {% for req in active_requests %}
+              <option value="{{ req['id'] }}">
+                {{ req['request_code'] }} — {{ req['visitor_name'] }}
+                {% if req['vehicle_number'] %} [{{ req['vehicle_number'] }}]{% endif %}
+              </option>
+              {% endfor %}
+            </select>
+            <div class="form-text text-secondary">
+              Leave blank to automatically search active/approved visitor vehicles.
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label" for="expected_plate">Or Enter Expected Plate Manually (Optional)</label>
+            <input type="text" class="form-control text-uppercase code-mono" id="expected_plate" name="expected_plate"
+                   placeholder="e.g. MH12AB1234" />
+          </div>
+
+          <div class="mb-4">
+            <label class="form-label" for="vehicle_image">Vehicle Image (JPG, JPEG, PNG — Max 5MB) *</label>
+            <input type="file" class="form-control" id="vehicle_image" name="vehicle_image" accept=".jpg,.jpeg,.png" required />
+          </div>
+
+          <button type="submit" class="btn btn-heimdall w-100 py-2">
+            <span class="spinner-border spinner-border-sm me-2 loading-spinner-inline" role="status"></span>
+            <i class="bi bi-cpu me-1"></i>Run OpenCV + EasyOCR ANPR
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ANPR Result Display -->
+  <div class="col-lg-7">
+    <div class="heimdall-card h-100">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-bounding-box text-info"></i> Recognition &amp; Verification Output</h2>
+        {% if anpr_result %}
+          <span class="status-badge status-{{ anpr_result.verification_status }}">
+            {{ anpr_result.verification_status.replace('_', ' ') }}
+          </span>
+        {% endif %}
+      </div>
+      <div class="heimdall-card-body">
+        {% if anpr_result %}
+          <div class="alert alert-{% if anpr_result.verification_status == 'matched' %}success{% elif anpr_result.verification_status == 'mismatch' %}danger{% else %}warning{% endif %} mb-3">
+            <i class="bi {% if anpr_result.verification_status == 'matched' %}bi-check-circle-fill{% elif anpr_result.verification_status == 'mismatch' %}bi-exclamation-octagon-fill{% else %}bi-exclamation-triangle-fill{% endif %} me-2"></i>
+            {{ anpr_result.message }}
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-sm-4">
+              <div class="p-3 rounded-3" style="background: #080f1e; border: 1px solid #1c2b4a;">
+                <div class="small text-secondary">Recognized Plate</div>
+                <div class="fs-5 fw-bold code-mono text-white">
+                  {{ anpr_result.recognized_plate or 'UNRECOGNIZED' }}
+                </div>
+              </div>
+            </div>
+            <div class="col-sm-4">
+              <div class="p-3 rounded-3" style="background: #080f1e; border: 1px solid #1c2b4a;">
+                <div class="small text-secondary">Registered Plate</div>
+                <div class="fs-5 fw-bold code-mono text-info">
+                  {{ anpr_result.registered_plate or 'N/A' }}
+                </div>
+              </div>
+            </div>
+            <div class="col-sm-4">
+              <div class="p-3 rounded-3" style="background: #080f1e; border: 1px solid #1c2b4a;">
+                <div class="small text-secondary">OCR Confidence</div>
+                <div class="fs-5 fw-bold text-white">{{ anpr_result.confidence }}%</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <div class="small text-secondary mb-1">Uploaded Image</div>
+              <img src="{{ url_for('static', filename=anpr_result.image_rel) }}" alt="Uploaded Vehicle" class="img-fluid rounded-3 border border-secondary" style="max-height: 220px; width: 100%; object-fit: cover;" />
+            </div>
+            {% if anpr_result.processed_image_rel %}
+            <div class="col-md-6">
+              <div class="small text-secondary mb-1">OpenCV Region Detection</div>
+              <img src="{{ url_for('static', filename=anpr_result.processed_image_rel) }}" alt="Processed Vehicle" class="img-fluid rounded-3 border border-primary" style="max-height: 220px; width: 100%; object-fit: cover;" />
+            </div>
+            {% endif %}
+          </div>
+
+          {% if anpr_result.verification_status in ('unrecognized', 'mismatch') %}
+          <div class="p-3 rounded-3" style="background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.3);">
+            <div class="small fw-semibold text-warning mb-2">
+              <i class="bi bi-pencil-square me-1"></i>Manual Security Verification
+            </div>
+            <form method="POST" action="{{ url_for('anpr_manual_verify') }}" class="row g-2">
+              {{ csrf_input() }}
+              <input type="hidden" name="record_id" value="{{ anpr_result.record_id }}" />
+              <div class="col-sm-4">
+                <input type="text" class="form-control form-control-sm text-uppercase code-mono" name="manual_plate"
+                       placeholder="Verified Plate" value="{{ anpr_result.recognized_plate }}" required />
+              </div>
+              <div class="col-sm-5">
+                <input type="text" class="form-control form-control-sm" name="manual_notes"
+                       placeholder="Guard verification notes..." />
+              </div>
+              <div class="col-sm-3">
+                <button type="submit" class="btn btn-warning btn-sm w-100 text-dark fw-semibold">Save Manual Check</button>
+              </div>
+            </form>
+          </div>
+          {% endif %}
+        {% else %}
+          <div class="text-center text-secondary py-5">
+            <i class="bi bi-camera fs-1 d-block mb-2 text-primary"></i>
+            Upload a vehicle image on the left to detect the license plate region with OpenCV,
+            extract characters using EasyOCR, and compare against visitor records.
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ANPR History Table -->
+<div class="heimdall-card">
+  <div class="heimdall-card-header">
+    <h2 class="heimdall-card-title"><i class="bi bi-card-checklist text-primary"></i> Vehicle Recognition Log</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-heimdall align-middle">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Request / Visitor</th>
+          <th>Registered Plate</th>
+          <th>Recognized Plate</th>
+          <th>Confidence</th>
+          <th>Status</th>
+          <th>Verified By</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rec in recent_records %}
+        <tr>
+          <td class="small text-secondary">{{ rec['created_at'] }}</td>
+          <td>
+            {% if rec['request_code'] %}
+              <div class="code-mono small text-info">{{ rec['request_code'] }}</div>
+              <div class="small text-white">{{ rec['visitor_name'] }}</div>
+            {% else %}
+              <span class="text-secondary small">Unlinked Gate Scan</span>
+            {% endif %}
+          </td>
+          <td class="code-mono">{{ rec['registered_plate'] or '—' }}</td>
+          <td class="code-mono fw-bold text-white">{{ rec['recognized_plate'] or 'UNRECOGNIZED' }}</td>
+          <td>{{ rec['confidence'] }}%</td>
+          <td><span class="status-badge status-{{ rec['verification_status'] }}">{{ rec['verification_status'].replace('_', ' ') }}</span></td>
+          <td class="small">{{ rec['verified_by_name'] or '—' }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="7" class="text-center text-secondary py-4">No vehicle ANPR scans recorded yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}QR Visitor Pass — HEIMDALL{% endblock %}
+{% block page_heading %}QR Visitor Pass Portal{% endblock %}
+{% block page_subheading %}Module 3: Tokenized visitor gate passes (no personal data encoded in QR){% endblock %}
+
+{% block content %}
+{% if selected_pass %}
+<div class="row justify-content-center mb-4">
+  <div class="col-lg-8">
+    <div class="heimdall-card">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-qr-code text-primary"></i> Digital Visitor Pass</h2>
+        <div class="d-flex gap-2">
+          <a href="{{ url_for('passes_directory') }}" class="btn btn-outline-heimdall btn-sm">All Passes</a>
+          {% if selected_pass['qr_image_path'] %}
+          <a href="{{ url_for('download_visitor_pass', request_code=selected_pass['request_code']) }}" class="btn btn-heimdall btn-sm">
+            <i class="bi bi-download me-1"></i>Download QR Pass
+          </a>
+          {% endif %}
+        </div>
+      </div>
+      <div class="heimdall-card-body">
+        <div class="row align-items-center g-4">
+          <div class="col-md-5 text-center">
+            {% if selected_pass['qr_image_path'] %}
+            <div class="qr-pass-frame mb-3">
+              <img src="{{ url_for('static', filename=selected_pass['qr_image_path']) }}"
+                   alt="QR Pass for {{ selected_pass['request_code'] }}"
+                   style="width: 220px; height: 220px;" />
+            </div>
+            <div class="small text-secondary mb-1">Request ID</div>
+            <div class="code-mono fw-bold text-info fs-6">{{ selected_pass['request_code'] }}</div>
+            <div class="text-muted mt-1" style="font-size: 0.7rem;">
+              Token: <span class="code-mono">{{ selected_pass['qr_token'] }}</span>
+            </div>
+            {% else %}
+            <div class="p-4 rounded-3 text-secondary" style="background: #080f1e; border: 1px solid #1c2b4a;">
+              QR Pass not yet generated.
+              <form method="POST" action="{{ url_for('generate_pass_action', request_code=selected_pass['request_code']) }}" class="mt-2">
+                {{ csrf_input() }}
+                <button type="submit" class="btn btn-heimdall btn-sm">Generate QR Pass</button>
+              </form>
+            </div>
+            {% endif %}
+          </div>
+
+          <div class="col-md-7">
+            <div class="d-flex align-items-center gap-3 mb-3">
+              {% if selected_pass['photo_path'] %}
+                <img src="{{ url_for('static', filename=selected_pass['photo_path']) }}" alt="{{ selected_pass['visitor_name'] }}" class="avatar-thumb" style="width: 60px; height: 60px;" />
+              {% else %}
+                <div class="avatar-placeholder" style="width: 60px; height: 60px; font-size: 1.3rem;">{{ selected_pass['visitor_name'][:1]|upper }}</div>
+              {% endif %}
+              <div>
+                <h3 class="h5 fw-bold text-white mb-0">{{ selected_pass['visitor_name'] }}</h3>
+                <div class="text-secondary small">{{ selected_pass['organization'] }}</div>
+                <span class="status-badge status-{{ selected_pass['status'] }} mt-1">{{ selected_pass['status'].replace('_', ' ') }}</span>
+              </div>
+            </div>
+
+            <div class="p-3 rounded-3" style="background: #080f1e; border: 1px solid #1c2b4a;">
+              <div class="row g-2 small">
+                <div class="col-6">
+                  <div class="text-secondary">Host Name</div>
+                  <div class="text-white fw-semibold">{{ selected_pass['host_name'] }}</div>
+                </div>
+                <div class="col-6">
+                  <div class="text-secondary">Visit Date &amp; Time</div>
+                  <div class="text-white fw-semibold">{{ selected_pass['expected_date'] }} {{ selected_pass['expected_time'] }}</div>
+                </div>
+                <div class="col-6">
+                  <div class="text-secondary">Purpose</div>
+                  <div class="text-white">{{ selected_pass['purpose'] }}</div>
+                </div>
+                <div class="col-6">
+                  <div class="text-secondary">Vehicle Number</div>
+                  <div class="text-white code-mono">{{ selected_pass['vehicle_number'] or 'N/A' }}</div>
+                </div>
+                <div class="col-6">
+                  <div class="text-secondary">Valid Window</div>
+                  <div class="text-secondary">{{ selected_pass['valid_from'] or '—' }} to {{ selected_pass['valid_until'] or '—' }}</div>
+                </div>
+                <div class="col-6">
+                  <div class="text-secondary">Pass Status</div>
+                  <div><span class="status-badge status-{{ selected_pass['pass_status'] or 'expired' }}">{{ (selected_pass['pass_status'] or 'none').replace('_', ' ') }}</span></div>
+                </div>
+              </div>
+            </div>
+
+            {% if entry_log %}
+            <div class="mt-3 p-2 px-3 rounded-3 small d-flex justify-content-between" style="background: rgba(6,182,212,0.08); border: 1px solid rgba(6,182,212,0.25);">
+              <span><strong class="text-info">Check-In:</strong> {{ entry_log['check_in_time'] or '—' }}</span>
+              <span><strong class="text-success">Check-Out:</strong> {{ entry_log['check_out_time'] or 'Inside' }}</span>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="heimdall-card">
+  <div class="heimdall-card-header">
+    <h2 class="heimdall-card-title"><i class="bi bi-qr-code text-primary"></i> Issued &amp; Approved Visitor Passes ({{ passes|length }})</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-heimdall align-middle">
+      <thead>
+        <tr>
+          <th>Request ID</th>
+          <th>Visitor</th>
+          <th>Host</th>
+          <th>Visit Date</th>
+          <th>Request Status</th>
+          <th>Pass Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in passes %}
+        <tr>
+          <td class="code-mono text-info small">{{ p['request_code'] }}</td>
+          <td>
+            <div class="fw-semibold text-white">{{ p['visitor_name'] }}</div>
+            <div class="small text-secondary">{{ p['organization'] }}</div>
+          </td>
+          <td>{{ p['host_name'] }}</td>
+          <td class="small">{{ p['expected_date'] }} {{ p['expected_time'] }}</td>
+          <td><span class="status-badge status-{{ p['status'] }}">{{ p['status'].replace('_', ' ') }}</span></td>
+          <td>
+            {% if p['pass_status'] %}
+              <span class="status-badge status-{{ p['pass_status'] }}">{{ p['pass_status'].replace('_', ' ') }}</span>
+            {% else %}
+              <span class="text-muted small">Pending Issue</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="d-flex gap-2">
+              <a href="{{ url_for('view_visitor_pass', request_code=p['request_code']) }}" class="btn btn-heimdall btn-sm">
+                <i class="bi bi-eye me-1"></i>View Pass
+              </a>
+              {% if p['qr_image_path'] %}
+              <a href="{{ url_for('download_visitor_pass', request_code=p['request_code']) }}" class="btn btn-outline-heimdall btn-sm" title="Download PNG">
+                <i class="bi bi-download"></i>
+              </a>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="7" class="text-center text-secondary py-4">
+            No approved visitor passes yet. Once a host approves a request, the QR pass appears here.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

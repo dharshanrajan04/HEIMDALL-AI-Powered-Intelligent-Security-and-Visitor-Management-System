@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% block title %}Reports & Analytics — HEIMDALL{% endblock %}
+{% block page_heading %}Reports &amp; Security Analytics{% endblock %}
+{% block page_subheading %}Module 7: Daily, weekly, monthly, purpose, peak-hour analytics &amp; CSV export{% endblock %}
+
+{% block content %}
+<!-- Date & Status Filter Bar -->
+<div class="heimdall-card mb-4">
+  <div class="heimdall-card-body">
+    <form method="GET" action="{{ url_for('reports_page') }}" class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label" for="from_date">From Date</label>
+        <input type="date" class="form-control" id="from_date" name="from_date" value="{{ from_date }}" />
+      </div>
+      <div class="col-md-3">
+        <label class="form-label" for="to_date">To Date</label>
+        <input type="date" class="form-control" id="to_date" name="to_date" value="{{ to_date }}" />
+      </div>
+      <div class="col-md-3">
+        <label class="form-label" for="status">Status</label>
+        <select class="form-select" id="status" name="status">
+          <option value="">All Statuses</option>
+          {% for st in ['pending', 'approved', 'rejected', 'checked_in', 'checked_out', 'expired'] %}
+          <option value="{{ st }}" {% if status_filter == st %}selected{% endif %}>{{ st.replace('_', ' ').title() }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-heimdall flex-fill">Generate</button>
+        <a href="{{ url_for('reports_page') }}" class="btn btn-outline-heimdall">Reset</a>
+        {% if user_permissions.get('export_csv') %}
+        <a href="{{ url_for('export_reports_csv', from_date=from_date, to_date=to_date, status=status_filter) }}" class="btn btn-success">
+          <i class="bi bi-download me-1"></i>CSV
+        </a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Filtered Summary -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md">
+    <div class="stat-card">
+      <div class="stat-label">Filtered Total</div>
+      <div class="stat-value">{{ summary['total'] or 0 }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="stat-card">
+      <div class="stat-label">Approved</div>
+      <div class="stat-value text-success">{{ summary['approved'] or 0 }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="stat-card">
+      <div class="stat-label">Pending</div>
+      <div class="stat-value text-warning">{{ summary['pending'] or 0 }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="stat-card">
+      <div class="stat-label">Rejected</div>
+      <div class="stat-value text-danger">{{ summary['rejected'] or 0 }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="stat-card">
+      <div class="stat-label">Currently Inside</div>
+      <div class="stat-value text-info">{{ summary['active'] or 0 }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- 5 Chart.js Charts -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-4">
+    <div class="heimdall-card h-100">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-calendar-day text-primary"></i> Daily Statistics</h2>
+      </div>
+      <div class="heimdall-card-body"><canvas id="repDailyChart" height="200"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="heimdall-card h-100">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-calendar-week text-info"></i> Weekly Statistics</h2>
+      </div>
+      <div class="heimdall-card-body"><canvas id="repWeeklyChart" height="200"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="heimdall-card h-100">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-calendar-month text-success"></i> Monthly Statistics</h2>
+      </div>
+      <div class="heimdall-card-body"><canvas id="repMonthlyChart" height="200"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="heimdall-card h-100">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-pie-chart text-indigo"></i> Visitor Purpose Analysis</h2>
+      </div>
+      <div class="heimdall-card-body"><canvas id="repPurposeChart" height="190"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="heimdall-card h-100">
+      <div class="heimdall-card-header">
+        <h2 class="heimdall-card-title"><i class="bi bi-clock-fill text-warning"></i> Peak Visitor Hours</h2>
+      </div>
+      <div class="heimdall-card-body"><canvas id="repPeakChart" height="190"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- Tabular Report -->
+<div class="heimdall-card">
+  <div class="heimdall-card-header">
+    <h2 class="heimdall-card-title"><i class="bi bi-table text-primary"></i> Report Preview ({{ rows|length }})</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-heimdall align-middle">
+      <thead>
+        <tr>
+          <th>Request ID</th>
+          <th>Visitor</th>
+          <th>Host</th>
+          <th>Purpose</th>
+          <th>Date &amp; Time</th>
+          <th>Vehicle</th>
+          <th>Status</th>
+          <th>Check-In / Out</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td class="code-mono small text-info">{{ r['request_code'] }}</td>
+          <td>
+            <div class="text-white fw-semibold">{{ r['visitor_name'] }}</div>
+            <div class="small text-secondary">{{ r['organization'] }}</div>
+          </td>
+          <td>{{ r['host_name'] }}</td>
+          <td>{{ r['purpose'] }}</td>
+          <td class="small">{{ r['expected_date'] }} {{ r['expected_time'] }}</td>
+          <td class="code-mono small">{{ r['vehicle_number'] or '—' }}</td>
+          <td><span class="status-badge status-{{ r['status'] }}">{{ r['status'].replace('_', ' ') }}</span></td>
+          <td class="small">
+            <div class="text-info">{{ r['check_in_time'] or '—' }}</div>
+            <div class="text-success">{{ r['check_out_time'] or '—' }}</div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="8" class="text-center text-secondary py-4">No records found for this report filter.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const params = new URLSearchParams({
+    from_date: "{{ from_date }}",
+    to_date: "{{ to_date }}",
+    status: "{{ status_filter }}"
+  });
+  fetch("{{ url_for('api_analytics') }}?" + params.toString())
+    .then(r => r.json())
+    .then(data => {
+      Chart.defaults.color = "#94a3b8";
+      Chart.defaults.borderColor = "rgba(28, 43, 74, 0.7)";
+
+      const barConfig = (items, color, label) => ({
+        type: "bar",
+        data: {
+          labels: items.length ? items.map(i => i.label) : ["No Data"],
+          datasets: [{ label, data: items.length ? items.map(i => i.count) : [0], backgroundColor: color, borderRadius: 6 }]
+        },
+        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+      });
+
+      new Chart(document.getElementById("repDailyChart"), barConfig(data.daily, "#3b82f6", "Daily"));
+      new Chart(document.getElementById("repWeeklyChart"), barConfig(data.weekly, "#06b6d4", "Weekly"));
+      new Chart(document.getElementById("repMonthlyChart"), barConfig(data.monthly, "#10b981", "Monthly"));
+      new Chart(document.getElementById("repPeakChart"), barConfig(data.peak_hours, "#f59e0b", "Visitors"));
+
+      new Chart(document.getElementById("repPurposeChart"), {
+        type: "doughnut",
+        data: {
+          labels: data.purposes.length ? data.purposes.map(p => p.label) : ["No Data"],
+          datasets: [{
+            data: data.purposes.length ? data.purposes.map(p => p.count) : [1],
+            backgroundColor: ["#3b82f6", "#10b981", "#f59e0b", "#6366f1", "#06b6d4", "#ef4444"]
+          }]
+        },
+        options: { plugins: { legend: { position: "right" } } }
+      });
+    });
+});
+</script>
+{% endblock %}

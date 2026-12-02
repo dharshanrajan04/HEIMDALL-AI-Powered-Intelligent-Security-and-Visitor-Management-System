@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Visitor Management — HEIMDALL{% endblock %}
+{% block page_heading %}Visitor Requests &amp; Directory{% endblock %}
+{% block page_subheading %}Search, filter, inspect visitor details, and open QR passes{% endblock %}
+
+{% block content %}
+<div class="heimdall-card mb-4">
+  <div class="heimdall-card-body">
+    <form method="GET" action="{{ url_for('visitor_management') }}" class="row g-2 align-items-end">
+      <div class="col-md-4">
+        <label class="form-label" for="q">Search Visitor / Org / Request ID / Vehicle</label>
+        <input type="text" class="form-control" id="q" name="q" value="{{ q }}" placeholder="Search..." />
+      </div>
+      <div class="col-md-3">
+        <label class="form-label" for="status">Status</label>
+        <select class="form-select" id="status" name="status">
+          <option value="">All Statuses</option>
+          {% for st in ['pending', 'approved', 'rejected', 'checked_in', 'checked_out', 'expired'] %}
+          <option value="{{ st }}" {% if status_filter == st %}selected{% endif %}>{{ st.replace('_', ' ').title() }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label" for="date">Expected Date</label>
+        <input type="date" class="form-control" id="date" name="date" value="{{ date_filter }}" />
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-heimdall flex-fill">Filter</button>
+        <a href="{{ url_for('visitor_management') }}" class="btn btn-outline-heimdall">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="heimdall-card">
+  <div class="heimdall-card-header">
+    <h2 class="heimdall-card-title"><i class="bi bi-people text-primary"></i> Visitor Requests ({{ requests|length }})</h2>
+    {% if user_permissions.get('register_visitor') %}
+    <a href="{{ url_for('visitor_registration') }}" class="btn btn-heimdall btn-sm">
+      <i class="bi bi-person-plus me-1"></i>New Visitor
+    </a>
+    {% endif %}
+  </div>
+  <div class="table-responsive">
+    <table class="table table-heimdall align-middle">
+      <thead>
+        <tr>
+          <th>Request ID</th>
+          <th>Visitor</th>
+          <th>Host</th>
+          <th>Purpose</th>
+          <th>Visit Slot</th>
+          <th>Vehicle</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in requests %}
+        <tr>
+          <td>
+            <div class="code-mono text-info fw-semibold small">{{ r['request_code'] }}</div>
+            {% if r['is_pre_registered'] %}
+              <span class="badge bg-primary bg-opacity-25 text-info border border-primary border-opacity-25" style="font-size: 0.65rem;">Pre-Registered</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="d-flex align-items-center gap-2">
+              {% if r['photo_path'] %}
+                <img src="{{ url_for('static', filename=r['photo_path']) }}" alt="{{ r['visitor_name'] }}" class="avatar-thumb" />
+              {% else %}
+                <div class="avatar-placeholder">{{ r['visitor_name'][:1]|upper }}</div>
+              {% endif %}
+              <div>
+                <div class="fw-semibold text-white">{{ r['visitor_name'] }}</div>
+                <div class="small text-secondary">{{ r['organization'] }} &bull; {{ r['mobile_number'] }}</div>
+              </div>
+            </div>
+          </td>
+          <td>
+            <div class="text-white">{{ r['host_name'] }}</div>
+            <div class="small text-secondary">{{ r['host_department'] or 'Staff' }}</div>
+          </td>
+          <td>{{ r['purpose'] }}</td>
+          <td class="small">
+            <div class="text-white">{{ r['expected_date'] }}</div>
+            <div class="text-secondary">{{ r['expected_time'] }}</div>
+          </td>
+          <td>
+            {% if r['vehicle_number'] %}
+              <span class="code-mono badge bg-dark border border-secondary">{{ r['vehicle_number'] }}</span>
+            {% else %}
+              <span class="text-muted small">None</span>
+            {% endif %}
+          </td>
+          <td><span class="status-badge status-{{ r['status'] }}">{{ r['status'].replace('_', ' ') }}</span></td>
+          <td>
+            <div class="d-flex gap-1">
+              {% if r['status'] in ('approved', 'checked_in', 'checked_out') and user_permissions.get('generate_pass') %}
+                <a href="{{ url_for('view_visitor_pass', request_code=r['request_code']) }}" class="btn btn-outline-heimdall btn-sm" title="View QR Pass">
+                  <i class="bi bi-qr-code me-1"></i>Pass
+                </a>
+              {% elif r['status'] == 'pending' and user_permissions.get('approve_visitor') %}
+                <a href="{{ url_for('host_approval') }}" class="btn btn-outline-warning btn-sm" title="Review Request">
+                  <i class="bi bi-check2-square"></i> Review
+                </a>
+              {% else %}
+                <span class="text-muted small">—</span>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="8" class="text-center text-secondary py-4">No matching visitor requests found.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
